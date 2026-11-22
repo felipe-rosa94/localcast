@@ -31,6 +31,27 @@ android {
         }
     }
 
+    flavorDimensions += "device"
+    productFlavors {
+        create("padrao") {
+            dimension = "device"
+            buildConfigField("boolean", "BYTE_BUFFER_DECODER", "false")
+            buildConfigField("boolean", "UPDATES_ENABLED", "true")
+            buildConfigField("boolean", "STATS_LOG", "false")
+            buildConfigField("boolean", "DECOUPLE_AV_SYNC", "false")
+        }
+        create("projetor") {
+            dimension = "device"
+            applicationIdSuffix = ".projetor"
+            versionNameSuffix = "-projetor"
+            ndk { abiFilters += "armeabi-v7a" }
+            buildConfigField("boolean", "BYTE_BUFFER_DECODER", "true")
+            buildConfigField("boolean", "UPDATES_ENABLED", "false")
+            buildConfigField("boolean", "STATS_LOG", "true")
+            buildConfigField("boolean", "DECOUPLE_AV_SYNC", "true")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -49,6 +70,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

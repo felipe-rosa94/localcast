@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity(), SignalingServer.Listener {
         startServer()
         mainHandler.postDelayed(pinTicker, 1000)
         updateManager = UpdateManager(this)
-        checkForUpdate()
+        if (BuildConfig.UPDATES_ENABLED) checkForUpdate()
 
         setContent {
             MaterialTheme {

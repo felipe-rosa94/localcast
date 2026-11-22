@@ -2,7 +2,10 @@ package com.localcast.tv.webrtc
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.os.Handler
+import android.os.HandlerThread
 import android.util.Log
+import com.localcast.tv.BuildConfig
 import org.webrtc.AudioTrack
 import org.webrtc.audio.JavaAudioDeviceModule
 import org.webrtc.DefaultVideoDecoderFactory
@@ -37,9 +40,10 @@ fun createPeerConnectionFactory(context: Context, eglBase: EglBase): PeerConnect
         .setUseHardwareAcousticEchoCanceler(false)
         .setUseHardwareNoiseSuppressor(false)
         .createAudioDeviceModule()
+    val decoderContext = if (BuildConfig.BYTE_BUFFER_DECODER) null else eglBase.eglBaseContext
     val factory = PeerConnectionFactory.builder()
         .setAudioDeviceModule(audioDeviceModule)
-        .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext))
+        .setVideoDecoderFactory(DefaultVideoDecoderFactory(decoderContext))
         .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
         .createPeerConnectionFactory()
     audioDeviceModule.release()
@@ -55,6 +59,22 @@ internal fun enableOpusStereo(sdp: String): String {
     }
 }
 
+internal fun decoupleAvSync(sdp: String): String {
+    var kind: String? = null
+    val out = ArrayList<String>()
+    for (line in sdp.split("\r\n")) {
+        if (line.startsWith("m=")) {
+            kind = line.substring(2).substringBefore(' ')
+            out.add(line)
+            if (kind == "audio" || kind == "video") out.add("a=msid:localcast-$kind localcast-$kind-track")
+            continue
+        }
+        if (kind != null && (line.startsWith("a=msid:") || (line.startsWith("a=ssrc:") && line.contains(" msid:")))) continue
+        out.add(line)
+    }
+    return out.joinToString("\r\n")
+}
+
 class WebRtcReceiver(
     factory: PeerConnectionFactory,
     private val renderer: SurfaceViewRenderer,
@@ -67,7 +87,7 @@ class WebRtcReceiver(
     private val pendingRemoteIce = ArrayList<IceCandidate>()
     private var remoteDescriptionSet = false
     private var videoTrack: VideoTrack? = null
-    private var closed = false
+    @Volatile private var closed = false
 
     private val observer = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
@@ -120,8 +140,62 @@ class WebRtcReceiver(
         observer
     )
 
+    private val statsThread = if (BuildConfig.STATS_LOG) HandlerThread("LocalCast-Stats").apply { start() } else null
+    private val statsHandler = statsThread?.let { Handler(it.looper) }
+    private val lastVideoStats = HashMap<String, Double>()
+
+    private val statsTask = object : Runnable {
+        override fun run() {
+            val pc = peerConnection ?: return
+            if (closed) return
+            pc.getStats { report ->
+                for (s in report.statsMap.values) {
+                    if (s.type != "inbound-rtp") continue
+                    val m = s.members
+                    if (m["kind"] == "video") logVideoStats(m) else logAudioStats(m)
+                }
+            }
+            statsHandler?.postDelayed(this, 4000)
+        }
+    }
+
+    private fun num(m: Map<String, Any>, key: String) = (m[key] as? Number)?.toDouble() ?: 0.0
+
+    private fun delta(m: Map<String, Any>, key: String): Double {
+        val now = num(m, key)
+        val prev = lastVideoStats.put(key, now) ?: 0.0
+        return now - prev
+    }
+
+    private fun logVideoStats(m: Map<String, Any>) {
+        val decoded = delta(m, "framesDecoded")
+        val emitted = delta(m, "jitterBufferEmittedCount")
+        val jbMs = if (emitted > 0) delta(m, "jitterBufferDelay") / emitted * 1000 else 0.0
+        val decMs = if (decoded > 0) delta(m, "totalDecodeTime") / decoded * 1000 else 0.0
+        Log.i(
+            tag,
+            "video ${m["frameWidth"]}x${m["frameHeight"]} fps=${m["framesPerSecond"]} decoded=${decoded.toInt()} " +
+                "dropped=${delta(m, "framesDropped").toInt()} lost=${delta(m, "packetsLost").toInt()} " +
+                "jitterBuffer=${"%.0f".format(jbMs)}ms decode=${"%.1f".format(decMs)}ms " +
+                "freezes=${m["freezeCount"]} decoder=${m["decoderImplementation"]}"
+        )
+    }
+
+    private fun logAudioStats(m: Map<String, Any>) {
+        val emitted = num(m, "jitterBufferEmittedCount")
+        val jbMs = if (emitted > 0) num(m, "jitterBufferDelay") / emitted * 1000 else 0.0
+        Log.i(tag, "audio jitterBuffer=${"%.0f".format(jbMs)}ms lost=${m["packetsLost"]} concealed=${m["concealedSamples"]}")
+    }
+
+    init {
+        statsHandler?.postDelayed(statsTask, 4000)
+    }
+
     fun handleOffer(sdp: String) {
         val pc = peerConnection ?: return
+        if (BuildConfig.STATS_LOG) {
+            Log.i(tag, "offer msid: " + sdp.lines().filter { it.startsWith("m=") || it.contains("msid") }.joinToString(" | "))
+        }
         pc.setRemoteDescription(object : LoggingSdpObserver("setRemote") {
             override fun onSetSuccess() {
                 synchronized(lock) {
@@ -141,7 +215,7 @@ class WebRtcReceiver(
                     }
                 }, MediaConstraints())
             }
-        }, SessionDescription(SessionDescription.Type.OFFER, sdp))
+        }, SessionDescription(SessionDescription.Type.OFFER, if (BuildConfig.DECOUPLE_AV_SYNC) decoupleAvSync(sdp) else sdp))
     }
 
     fun addRemoteIceCandidate(candidate: String, sdpMid: String?, sdpMLineIndex: Int?) {
@@ -163,6 +237,9 @@ class WebRtcReceiver(
             videoTrack?.removeSink(renderer)
             videoTrack = null
         }
+        statsHandler?.removeCallbacksAndMessages(null)
+        statsThread?.quitSafely()
+        statsThread?.join(500)
         try {
             peerConnection?.close()
             peerConnection?.dispose()
