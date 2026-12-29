@@ -3,6 +3,7 @@ using LocalCast.Core.Audio;
 using LocalCast.Core.Capture;
 using LocalCast.Core.Discovery;
 using LocalCast.Core.Encoder;
+using LocalCast.Core.Power;
 using LocalCast.Core.Protocol;
 using LocalCast.Core.Rtc;
 using LocalCast.Core.Signaling;
@@ -30,6 +31,7 @@ public class CastSession : IAsyncDisposable
     private readonly int _bitrateKbps;
 
     private WebRtcSender? _rtc;
+    private KeepAwake? _keepAwake;
     private readonly object _iceLock = new();
     private readonly List<(string Candidate, string? Mid, int? Index)> _pendingIce = new();
     private bool _offerSent;
@@ -132,6 +134,7 @@ public class CastSession : IAsyncDisposable
 
         _stopwatch.Restart();
         IsActive = true;
+        _keepAwake ??= KeepAwake.Acquire("LocalCast: transmitindo a tela para a TV");
 
         try
         {
@@ -330,6 +333,8 @@ public class CastSession : IAsyncDisposable
         }
 
         _stopwatch.Stop();
+        _keepAwake?.Dispose();
+        _keepAwake = null;
 
         await _signaling.DisconnectAsync();
     }
