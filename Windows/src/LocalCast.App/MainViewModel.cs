@@ -162,6 +162,56 @@ public class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         _discoveryService.TvLost += OnTvLost;
 
         _ = InitializeDiscoveryAsync();
+        _ = CheckForUpdateAsync();
+    }
+
+    private AppUpdate? _update;
+    private bool _isUpdating;
+
+    public bool HasUpdate => _update != null;
+    public bool CanUpdate => !_isUpdating;
+    public string UpdateLabel => _isUpdating ? "Baixando…" : $"Instalar v{_update?.Version}";
+
+    private async Task CheckForUpdateAsync()
+    {
+        try
+        {
+            _update = await Updater.CheckAsync();
+            NotifyUpdate();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine("[LocalCast] " + ex.Message);
+        }
+    }
+
+    public async Task<bool> InstallUpdateAsync()
+    {
+        if (_update == null || _isUpdating) return false;
+        _isUpdating = true;
+        NotifyUpdate();
+        try
+        {
+            await Updater.DownloadAndRunAsync(_update);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Falha ao atualizar: " + ex.Message, "LocalCast", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        finally
+        {
+            _isUpdating = false;
+            NotifyUpdate();
+        }
+    }
+
+    private void NotifyUpdate()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasUpdate)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanUpdate)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UpdateLabel)));
     }
 
     private async Task InitializeDiscoveryAsync()

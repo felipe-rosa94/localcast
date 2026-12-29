@@ -107,7 +107,11 @@
                     <TextBlock Text="LocalCast" FontSize="24" FontWeight="SemiBold" />
                     <TextBlock Text="Escolha uma TV para transmitir sua tela." Margin="0,4,0,0" FontSize="13" Foreground="{StaticResource Muted}" />
                 </StackPanel>
-                <Button Content="Atualizar" Style="{StaticResource GhostButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Click="OnRefreshClicked" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button Content="{Binding UpdateLabel}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" IsEnabled="{Binding CanUpdate}"
+                            Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}" Click="OnUpdateClicked" />
+                    <Button Content="Buscar TVs" Style="{StaticResource GhostButton}" Click="OnRefreshClicked" />
+                </StackPanel>
             </Grid>
 
             <Grid Grid.Row="1">

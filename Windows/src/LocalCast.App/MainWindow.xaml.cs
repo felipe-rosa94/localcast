@@ -67,6 +67,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void OnUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (await _vm.InstallUpdateAsync())
+        {
+            Close();
+        }
+    }
+
     private async void OnRefreshClicked(object sender, RoutedEventArgs e)
     {
         await _vm.RefreshAsync();
