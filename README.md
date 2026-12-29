@@ -41,6 +41,7 @@ Sem internet, sem contas e sem nuvem.
 | --- | --- | --- |
 | Transmissor | [`Windows/`](Windows) | WPF .NET 8, ffmpeg, [SIPSorcery](https://github.com/sipsorcery-org/sipsorcery) |
 | Receptor | [`AndroidTV/`](AndroidTV) | Kotlin, Jetpack Compose for TV, WebRTC |
+| Transmissor (celular) | [`AndroidMobile/`](AndroidMobile) | Kotlin, Jetpack Compose, WebRTC, MediaProjection |
 | Documentação | [`Documentation/`](Documentation) | Arquitetura, decisões e plano de desenvolvimento |
 
 ## Download
@@ -57,6 +58,10 @@ Baixe na página de [**Releases**](https://github.com/felipe-rosa94/localcast/re
 3. A tela do PC aparece na TV.
 
 > Os dois aparelhos precisam estar na mesma rede local.
+
+### Pelo celular
+
+O app **LocalCast Mobile** (Android 10 ou superior) espelha a tela e o som do telefone na mesma TV. Compile com `cd AndroidMobile` e `./gradlew assembleRelease`, instale o APK, escolha a TV, digite o PIN e permita a captura. Apps que bloqueiam captura de tela ou de áudio aparecem pretos ou mudos.
 
 ## Compilar
 
@@ -80,6 +85,7 @@ powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1
 ```
 localcast/
 ├── AndroidTV/        App da TV (Kotlin + Compose)
+├── AndroidMobile/    App do celular (Kotlin + Compose)
 ├── Windows/          App do PC (WPF), testes, instalador e scripts
 ├── Documentation/    Arquitetura, decisões e plano
 └── TASKS.md          Estado das fases do projeto
